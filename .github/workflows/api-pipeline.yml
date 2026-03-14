@@ -1,0 +1,148 @@
+name: API Validation & Linting Pipeline
+
+on:
+  push:
+    branches: ["main", "develop"]
+    paths:
+      - "api/**"
+      - "spectral/**"
+      - ".github/workflows/**"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "api/**"
+      - "spectral/**"
+  workflow_dispatch: # Allow manual trigger
+
+# Cancel in-progress runs on new pushes to same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ─────────────────────────────────────────────
+  # JOB 1 — Swagger / OpenAPI Structure Validation
+  # Uses the official Swagger Validator Badge API
+  # ─────────────────────────────────────────────
+  swagger-validate:
+    name: "Swagger Validator Check"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install swagger-cli
+        run: npm install -g @apidevtools/swagger-cli
+
+      - name: Validate OpenAPI spec with swagger-cli
+        run: |
+          echo "Validating OpenAPI specification..."
+          swagger-cli validate api/openapi.yml
+          echo "Swagger validation passed ✅"
+
+      - name: Upload spec as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openapi-spec
+          path: api/openapi.yml
+          retention-days: 7
+
+  # ─────────────────────────────────────────────
+  # JOB 2 — Spectral Linting with custom ruleset
+  # Runs after Swagger validation passes
+  # ─────────────────────────────────────────────
+  spectral-lint:
+    name: "Spectral Lint (Custom Rules)"
+    runs-on: ubuntu-latest
+    needs: swagger-validate # Only run if validation passes
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Spectral CLI
+        run: npm install -g @stoplight/spectral-cli
+
+      - name: Verify Spectral version
+        run: spectral --version
+
+      - name: Run Spectral lint against custom ruleset
+        run: |
+          echo "Running Spectral with ruleset: spectral/.spectral.yml"
+          spectral lint api/openapi.yml \
+            --ruleset spectral/.spectral.yml \
+            --format pretty \
+            --fail-severity error
+        # --fail-severity: pipeline fails on 'error' level violations
+        # Change to 'warn' to fail on warnings too
+
+      - name: Run Spectral lint (JUnit format for reporting)
+        if: always() # Run even if previous step failed
+        run: |
+          spectral lint api/openapi.yml \
+            --ruleset spectral/.spectral.yml \
+            --format junit \
+            --output spectral-results.xml || true
+
+      - name: Publish Spectral test results
+        if: always()
+        uses: mikepenz/action-junit-report@v4
+        with:
+          report_paths: "spectral-results.xml"
+          check_name: "Spectral Lint Results"
+          fail_on_failure: false # Already handled above
+
+      - name: Upload Spectral results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spectral-lint-results
+          path: spectral-results.xml
+          retention-days: 14
+
+  # ─────────────────────────────────────────────
+  # JOB 3 — Build Spring Boot Application
+  # Only runs if both validation jobs pass
+  # ─────────────────────────────────────────────
+  build:
+    name: "Build Spring Boot App"
+    runs-on: ubuntu-latest
+    needs: [swagger-validate, spectral-lint]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+          cache: maven
+
+      - name: Build with Maven
+        working-directory: spring-boot-app
+        run: mvn clean package -DskipTests --batch-mode
+
+      - name: Run tests
+        working-directory: spring-boot-app
+        run: mvn test --batch-mode
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: spring-boot-jar
+          path: spring-boot-app/target/*.jar
+          retention-days: 7

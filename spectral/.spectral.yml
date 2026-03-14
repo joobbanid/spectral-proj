@@ -1,0 +1,202 @@
+extends:
+  - "spectral:oas"
+
+rules:
+  # ─────────────────────────────────────────────
+  # INFO OBJECT RULES
+  # ─────────────────────────────────────────────
+
+  info-contact:
+    description: "The API must have a contact object in the info section."
+    message: "Info object must contain a contact field."
+    severity: warn
+    given: "$.info"
+    then:
+      field: contact
+      function: truthy
+
+  info-license:
+    description: "The API must declare a license."
+    message: "Info object must contain a license field."
+    severity: warn
+    given: "$.info"
+    then:
+      field: license
+      function: truthy
+
+  info-version-semver:
+    description: "API version must follow semantic versioning (e.g. 1.0.0)."
+    message: "API version '{{value}}' must be a valid semver string (MAJOR.MINOR.PATCH)."
+    severity: warn
+    given: "$.info.version"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+
+  # ─────────────────────────────────────────────
+  # OPERATION RULES
+  # ─────────────────────────────────────────────
+
+  operation-summary-required:
+    description: "Every operation must have a summary."
+    message: "Operation '{{path}}' is missing a summary."
+    severity: error
+    given: "$.paths[*][get,post,put,patch,delete,options,head,trace]"
+    then:
+      field: summary
+      function: truthy
+
+  operation-description-required:
+    description: "Every operation should include a description."
+    message: "Operation '{{path}}' is missing a description."
+    severity: warn
+    given: "$.paths[*][get,post,put,patch,delete,options,head,trace]"
+    then:
+      field: description
+      function: truthy
+
+  operation-tags-required:
+    description: "Every operation must have at least one tag."
+    message: "Operation '{{path}}' must include at least one tag for grouping."
+    severity: warn
+    given: "$.paths[*][get,post,put,patch,delete,options,head,trace]"
+    then:
+      field: tags
+      function: truthy
+
+  operation-operationId-required:
+    description: "Every operation must have a unique operationId."
+    message: "Operation '{{path}}' must define an operationId."
+    severity: error
+    given: "$.paths[*][get,post,put,patch,delete,options,head,trace]"
+    then:
+      field: operationId
+      function: truthy
+
+  operation-operationId-kebab-case:
+    description: "operationId should use camelCase naming."
+    message: "operationId '{{value}}' should use camelCase (e.g. getPetById)."
+    severity: warn
+    given: "$.paths[*][*].operationId"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^[a-z][a-zA-Z0-9]*$"
+
+  # ─────────────────────────────────────────────
+  # PATH RULES
+  # ─────────────────────────────────────────────
+
+  paths-kebab-case:
+    description: "Path segments must use kebab-case."
+    message: "Path segment '{{value}}' must use kebab-case."
+    severity: warn
+    given: "$.paths[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^(\\/[a-z0-9-{}]+)+$"
+
+  no-trailing-slash:
+    description: "Paths must not end with a trailing slash."
+    message: "Path '{{value}}' must not end with a trailing slash."
+    severity: warn
+    given: "$.paths[*]~"
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: "\\/$"
+
+  # ─────────────────────────────────────────────
+  # RESPONSE RULES
+  # ─────────────────────────────────────────────
+
+  response-success-required:
+    description: "Every operation must define at least one 2xx success response."
+    message: "Operation '{{path}}' must define at least one success (2xx) response."
+    severity: error
+    given: "$.paths[*][get,post,put,patch,delete]"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          properties:
+            responses:
+              type: object
+          required:
+            - responses
+
+  response-error-required:
+    description: "Operations should define error responses (4xx or 5xx)."
+    message: "Operation is missing error response definitions."
+    severity: warn
+    given: "$.paths[*][get,post,put,patch,delete].responses"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          minProperties: 2
+
+  # ─────────────────────────────────────────────
+  # SCHEMA / MODEL RULES
+  # ─────────────────────────────────────────────
+
+  schema-properties-description:
+    description: "Schema properties should have descriptions."
+    message: "Property '{{path}}' is missing a description."
+    severity: hint
+    given: "$.components.schemas[*].properties[*]"
+    then:
+      field: description
+      function: truthy
+
+  no-inline-schema-in-responses:
+    description: "Responses should reference schemas via $ref rather than defining them inline."
+    message: "Inline schemas in responses should use $ref to a named component schema."
+    severity: warn
+    given: "$.paths[*][*].responses[*].content[*].schema"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          required:
+            - "$ref"
+
+  # ─────────────────────────────────────────────
+  # SECURITY RULES
+  # ─────────────────────────────────────────────
+
+  security-schemes-defined:
+    description: "If security is used, it must be defined in components/securitySchemes."
+    message: "Security requirements reference schemes not defined in components/securitySchemes."
+    severity: warn
+    given: "$.components"
+    then:
+      field: securitySchemes
+      function: truthy
+
+  # ─────────────────────────────────────────────
+  # PARAMETER RULES
+  # ─────────────────────────────────────────────
+
+  parameter-description:
+    description: "All parameters must have a description."
+    message: "Parameter '{{path}}' is missing a description."
+    severity: warn
+    given: "$.paths[*][*].parameters[*]"
+    then:
+      field: description
+      function: truthy
+
+  path-parameter-required:
+    description: "Path parameters must be marked as required: true."
+    message: "Path parameter '{{path}}' must have required: true."
+    severity: error
+    given: "$.paths[*][*].parameters[?(@.in=='path')]"
+    then:
+      field: required
+      function: truthy

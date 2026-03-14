@@ -1,0 +1,245 @@
+openapi: "3.0.3"
+
+info:
+  title: PetStore API Client
+  description: |
+    A Spring Boot REST API that wraps the Swagger PetStore sample API.
+    Demonstrates how to proxy and extend the PetStore endpoints.
+  version: "1.0.0"
+  contact:
+    name: API Support
+    email: support@example.com
+    url: https://github.com/your-org/petstore-api
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+  - url: https://petstore3.swagger.io/api/v3
+    description: Official PetStore upstream
+
+tags:
+  - name: pets
+    description: Operations about pets
+  - name: store
+    description: Access to the PetStore store orders
+  - name: health
+    description: Health and status endpoints
+
+paths:
+  /api/pets:
+    get:
+      summary: List all pets
+      description: Returns a list of all pets from the upstream PetStore API.
+      operationId: getAllPets
+      tags: [pets]
+      parameters:
+        - name: status
+          in: query
+          description: "Filter by pet status. Accepted values: available, pending, sold."
+          required: false
+          schema:
+            type: string
+            enum: [available, pending, sold]
+            default: available
+      responses:
+        "200":
+          description: Successful response with list of pets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PetListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/pets/{petId}:
+    get:
+      summary: Find pet by ID
+      description: Returns a single pet by its unique identifier.
+      operationId: getPetById
+      tags: [pets]
+      parameters:
+        - name: petId
+          in: path
+          description: "The numeric ID of the pet to retrieve."
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Successfully retrieved the pet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pet"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /api/pets/find-by-tags:
+    get:
+      summary: Find pets by tags
+      description: Returns pets matching one or more tags.
+      operationId: findPetsByTags
+      tags: [pets]
+      parameters:
+        - name: tags
+          in: query
+          description: "Comma-separated list of tags to filter by."
+          required: true
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+      responses:
+        "200":
+          description: Successfully retrieved matching pets
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PetListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /health:
+    get:
+      summary: Application health check
+      description: Returns the health and readiness status of this service.
+      operationId: healthCheck
+      tags: [health]
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+components:
+  schemas:
+    Pet:
+      type: object
+      description: Represents a pet from the PetStore API.
+      required:
+        - id
+        - name
+        - status
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: "Unique identifier for the pet."
+        name:
+          type: string
+          description: "The pet's name."
+          example: "Fluffy"
+        status:
+          type: string
+          description: "Current adoption status of the pet."
+          enum: [available, pending, sold]
+        category:
+          type: object
+          description: "Category the pet belongs to."
+          properties:
+            id:
+              type: integer
+              format: int64
+              description: "Category identifier."
+            name:
+              type: string
+              description: "Category name (e.g. Dogs, Cats)."
+        tags:
+          type: array
+          description: "Tags associated with the pet."
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+                format: int64
+                description: "Tag identifier."
+              name:
+                type: string
+                description: "Tag name."
+        photoUrls:
+          type: array
+          description: "List of photo URLs for the pet."
+          items:
+            type: string
+
+    PetListResponse:
+      type: object
+      description: Wrapper for a list of pets.
+      properties:
+        data:
+          type: array
+          description: "Array of pet objects."
+          items:
+            $ref: "#/components/schemas/Pet"
+        count:
+          type: integer
+          description: "Total number of pets returned."
+
+    HealthResponse:
+      type: object
+      description: Health check response payload.
+      properties:
+        status:
+          type: string
+          description: "Health status of the service."
+          example: "UP"
+        upstreamPetStore:
+          type: string
+          description: "Reachability status of the upstream PetStore API."
+          example: "REACHABLE"
+
+    ErrorResponse:
+      type: object
+      description: Standard error response envelope.
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          description: "HTTP status code."
+        message:
+          type: string
+          description: "Human-readable error message."
+        details:
+          type: string
+          description: "Optional additional detail about the error."
+
+  responses:
+    BadRequest:
+      description: The request was malformed or missing required parameters.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: The requested resource was not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalServerError:
+      description: An unexpected internal server error occurred.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key

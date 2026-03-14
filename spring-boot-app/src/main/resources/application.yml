@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: petstore-client
+
+server:
+  port: 8080
+
+petstore:
+  base-url: https://petstore3.swagger.io/api/v3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.example.petstore: DEBUG
+    org.springframework.web.reactive: INFO
